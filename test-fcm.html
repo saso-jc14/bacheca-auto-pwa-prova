@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
-  <title>Test Firebase - Bacheca Auto</title>
+  <title>Test Firebase - Bacheca Auto PROVA</title>
 
   <style>
     body {
@@ -64,8 +64,8 @@
   <h2>Bacheca Auto – Test notifiche</h2>
 
   <p>
-    Registrazione del dispositivo Android
-    al servizio Firebase.
+    Registrazione del dispositivo nell’ambiente Bacheca Auto PROVA
+    al servizio Firebase PROVA.
   </p>
 
   <button id="avvia">
@@ -86,25 +86,25 @@
 
 const firebaseConfig = {
 
-  apiKey: "AIzaSyCdWaxcQTOvZo70dbra2AHR08V1oD-jLk",
+  apiKey: "AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA",
 
-  authDomain: "bacheca-auto.firebaseapp.com",
+  authDomain: "bacheca-auto-prova.firebaseapp.com",
 
-  projectId: "bacheca-auto",
+  projectId: "bacheca-auto-prova",
 
-  storageBucket: "bacheca-auto.firebasestorage.app",
+  storageBucket: "bacheca-auto-prova.firebasestorage.app",
 
-  messagingSenderId: "633473501201",
+  messagingSenderId: "418057047264",
 
-  appId: "1:633473501201:web:e2a33737f021f05d02c9b0"
+  appId: "1:418057047264:web:1c1e9ff856571c2f1d9485"
 
 };
 
 const vapidKey =
-  "BPjNuheWynN0nt_R_eagdD9K1azmMLs3MSoRY04_0JOzWLLUDNDFmI8U2IDPE_hcOJWI_ZTChjDORbtx1rMw1zw";
+  "BFFItgnJJBksnP21SlMVMWLy0kP_Oi3wTh_UinrphTHjAaNjO3zhAjwv1yQEHc-xyQYXc9YstwMdNVbf0uD19Vc";
 
 const URL_PWA =
-  "https://saso-jc14.github.io/bacheca-auto-pwa/";
+  "https://saso-jc14.github.io/bacheca-auto-pwa-prova/";
 
 const risultato =
   document.getElementById("risultato");
@@ -297,7 +297,7 @@ pulsante.addEventListener("click", async () => {
 
     avviso.innerHTML =
       "<strong>Attenzione:</strong> il token potrebbe essere diverso dal precedente. " +
-      "Dovrai aggiornare FCM_ANDROID_TOKEN nelle proprietà dello Script prima del test.";
+      "Per il test PROVA, aggiorna il token nelle proprietà dello Script PROVA, senza modificare quelle della produzione.";
 
     risultato.appendChild(avviso);
 

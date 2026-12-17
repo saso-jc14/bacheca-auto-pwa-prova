@@ -1,7 +1,7 @@
 /*
  * BACHECA AUTO PROVA - Service Worker PWA + Firebase Cloud Messaging
- * Repository: saso-jc14/bacheca-auto-pwa
- * Scope: /bacheca-auto-pwa/
+ * Repository: saso-jc14/bacheca-auto-pwa-prova
+ * Scope: /bacheca-auto-pwa-prova/
  *
  * Questo worker è separato da quello della PWA originale:
  * usa una cache autonoma e gestisce notifiche/azioni per Bacheca Auto PROVA.
@@ -9,7 +9,7 @@
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
-const CACHE_NAME = "bacheca-auto-pwa-v4";
+const CACHE_NAME = "bacheca-auto-prova-pwa-v1";
 const FILES = [
   "./",
   "./index.html",
@@ -19,12 +19,12 @@ const FILES = [
 ];
 
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCdWaxcQTOvZo70dbra2AHR08V1oD-jLkI",
-  authDomain: "bacheca-auto.firebaseapp.com",
-  projectId: "bacheca-auto",
-  storageBucket: "bacheca-auto.firebasestorage.app",
-  messagingSenderId: "633473501201",
-  appId: "1:633473501201:web:e2a33737f021f05d02c9b0"
+  apiKey: "AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA",
+  authDomain: "bacheca-auto-prova.firebaseapp.com",
+  projectId: "bacheca-auto-prova",
+  storageBucket: "bacheca-auto-prova.firebasestorage.app",
+  messagingSenderId: "418057047264",
+  appId: "1:418057047264:web:1c1e9ff856571c2f1d9485"
 };
 
 if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
@@ -59,11 +59,9 @@ self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys => Promise.all(
       keys
-        .filter(key => key !== CACHE_NAME && (
-          key === "bacheca-auto-launcher-v2" ||
-          key.startsWith("bacheca-auto-pwa-") ||
-          key.startsWith("bacheca-auto-prova-pwa-")
-        ))
+        // Elimina esclusivamente vecchie cache appartenenti alla PWA PROVA.
+        // Non toccare mai le cache della PWA di produzione né cache generiche.
+        .filter(key => key !== CACHE_NAME && key.startsWith("bacheca-auto-prova-pwa-"))
         .map(key => caches.delete(key))
     ))
   );

@@ -2,18 +2,18 @@ importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "AIzaSyCdWaxcQTOvZo70dbra2AHR08V1oD-jLkI",
-  authDomain: "bacheca-auto.firebaseapp.com",
-  projectId: "bacheca-auto",
-  storageBucket: "bacheca-auto.firebasestorage.app",
-  messagingSenderId: "633473501201",
-  appId: "1:633473501201:web:e2a33737f021f05d02c9b0"
+  apiKey: "AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA",
+  authDomain: "bacheca-auto-prova.firebaseapp.com",
+  projectId: "bacheca-auto-prova",
+  storageBucket: "bacheca-auto-prova.firebasestorage.app",
+  messagingSenderId: "418057047264",
+  appId: "1:418057047264:web:1c1e9ff856571c2f1d9485"
 });
 
 const messaging = firebase.messaging();
 
 const TEST_PAGE_URL =
-  "https://saso-jc14.github.io/bacheca-auto-pwa/test-fcm.html";
+  "https://saso-jc14.github.io/bacheca-auto-pwa-prova/test-fcm.html";
 
 messaging.onBackgroundMessage(function(payload) {
   const data = payload.data || {};
@@ -24,8 +24,8 @@ messaging.onBackgroundMessage(function(payload) {
 
   const options = {
     body: body,
-    icon: "https://saso-jc14.github.io/bacheca-auto-pwa/icons/icon-192.png",
-    badge: "https://saso-jc14.github.io/bacheca-auto-pwa/icons/icon-192.png",
+    icon: "https://saso-jc14.github.io/bacheca-auto-pwa-prova/icons/icon-192.png",
+    badge: "https://saso-jc14.github.io/bacheca-auto-pwa-prova/icons/icon-192.png",
     data: {
       url: data.url || TEST_PAGE_URL
     }

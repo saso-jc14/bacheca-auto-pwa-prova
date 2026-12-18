@@ -195,36 +195,27 @@
       const href = destinazione.href;
       mostraFeedback('Apertura della Bacheca Auto…', 'ok');
 
-      // Usa prima un vero collegamento HTML verso la Web App. Su alcuni
-      // browser Android installati la navigazione tramite location.replace()
-      // dopo una procedura asincrona può restare nella PWA.
+      // La navigazione deve partire direttamente nella finestra corrente.
+      // Un link con hidden=true non è attivabile in modo affidabile tramite
+      // click() e può lasciare l'utente bloccato nella PWA.
       const link = document.getElementById('linkRitorno');
       link.href = href;
-      link.hidden = true;
       link.target = '_self';
       link.rel = 'noopener';
-
-      let avviato = false;
       try {
-        link.click();
-        avviato = true;
-      } catch (e) {}
+        window.location.replace(href);
+      } catch (e) {
+        // Il collegamento visibile resta disponibile come ripiego manuale.
+      }
 
-      // Secondo metodo indipendente: navigazione diretta della finestra.
-      window.setTimeout(() => {
-        if (location.origin === 'https://saso-jc14.github.io') {
-          try { window.location.assign(href); } catch (e) {}
-        }
-      }, avviato ? 700 : 0);
-
-      // Se il browser blocca anche la navigazione diretta, lascia un link
-      // esplicito e visibile, con la destinazione già verificata.
+      // Non tentare una seconda navigazione concorrente: se il browser non
+      // ha lasciato la PWA, mostra un collegamento reale e utilizzabile.
       window.setTimeout(() => {
         if (location.origin === 'https://saso-jc14.github.io') {
           link.hidden = false;
-          mostraFeedback('Il browser non ha completato il ritorno automatico. Premi il pulsante qui sotto per aprire la Bacheca.', 'errore');
+          mostraFeedback('Il ritorno automatico non è stato completato. Premi il pulsante qui sotto per aprire la Bacheca.', 'errore');
         }
-      }, 2200);
+      }, 2500);
     }
 
     function vaiAllaBacheca(token) {

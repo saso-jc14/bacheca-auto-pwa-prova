@@ -116,11 +116,17 @@ self.addEventListener("notificationclick", function(event) {
   const data = event.notification.data || {};
   const target = new URL(urlDestinazione(data));
 
-  if (data.movementId && data.actionKey) {
-    target.searchParams.set("baAction", event.action || "APRI");
+  const requestedAction = String(event.action || "").toUpperCase();
+  const validAction = requestedAction === "CONFERMA" || requestedAction === "RINVIA";
+  const validType = data.notificationType === "departure" || data.notificationType === "return";
+  // Trasmette un'azione soltanto quando il click proviene da un pulsante
+  // operativo e tutti i dati di identificazione/autorizzazione sono presenti.
+  // Il semplice tocco sul corpo della notifica apre la Bacheca senza eseguire azioni.
+  if (validAction && data.movementId && data.actionKey && validType) {
+    target.searchParams.set("baAction", requestedAction);
     target.searchParams.set("baMovementId", String(data.movementId));
     target.searchParams.set("baActionKey", String(data.actionKey));
-    if (data.notificationType) target.searchParams.set("baNotificationType", String(data.notificationType));
+    target.searchParams.set("baNotificationType", String(data.notificationType));
   }
 
   const destination = target.href;

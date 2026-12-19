@@ -9,7 +9,7 @@
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
-const CACHE_NAME = "bacheca-auto-prova-pwa-v1";
+const CACHE_NAME = "bacheca-auto-prova-pwa-v2";
 const FILES = [
   "./",
   "./index.html",
@@ -116,17 +116,11 @@ self.addEventListener("notificationclick", function(event) {
   const data = event.notification.data || {};
   const target = new URL(urlDestinazione(data));
 
-  const requestedAction = String(event.action || "").toUpperCase();
-  const validAction = requestedAction === "CONFERMA" || requestedAction === "RINVIA";
-  const validType = data.notificationType === "departure" || data.notificationType === "return";
-  // Trasmette un'azione soltanto quando il click proviene da un pulsante
-  // operativo e tutti i dati di identificazione/autorizzazione sono presenti.
-  // Il semplice tocco sul corpo della notifica apre la Bacheca senza eseguire azioni.
-  if (validAction && data.movementId && data.actionKey && validType) {
-    target.searchParams.set("baAction", requestedAction);
+  if (data.movementId && data.actionKey) {
+    target.searchParams.set("baAction", event.action || "APRI");
     target.searchParams.set("baMovementId", String(data.movementId));
     target.searchParams.set("baActionKey", String(data.actionKey));
-    target.searchParams.set("baNotificationType", String(data.notificationType));
+    if (data.notificationType) target.searchParams.set("baNotificationType", String(data.notificationType));
   }
 
   const destination = target.href;

@@ -61,9 +61,9 @@
       <button id="apri" type="button">Apri Bacheca Auto PROVA</button>
     </div>
     <div id="attivazione" hidden>
-      <p>Per associare o aggiornare questo dispositivo al tuo account Bacheca Auto (utente o amministratore) e ricevere le notifiche anche quando la Bacheca è chiusa, attiva le notifiche su questo dispositivo.</p>
-      <button id="attiva" type="button">ATTIVA NOTIFICHE E TORNA ALLA BACHECA</button>
-      <button id="senza" class="secondario" type="button">TORNA ALLA BACHECA SENZA ATTIVARE LE NOTIFICHE</button>
+      <p>Per assegnare il token Firebase a questo dispositivo, consenti le notifiche quando Chrome te lo chiede. La registrazione del token non attiva automaticamente la ricezione: potrai farlo separatamente dalla spunta in Bacheca Auto PROVA.</p>
+      <button id="attiva" type="button">CONSENTI E ASSEGNA IL TOKEN</button>
+      <button id="senza" class="secondario" type="button">ANNULLA E TORNA ALLA BACHECA</button>
     </div>
     <p id="feedback" role="status" aria-live="polite"></p>
     <a id="linkRitorno" href="#" hidden>APRI BACHECA AUTO PROVA</a>
@@ -158,6 +158,9 @@
       if (!('Notification' in window)) throw new Error('Questo browser non supporta le notifiche.');
       if (!window.isSecureContext) throw new Error('Le notifiche richiedono una connessione HTTPS.');
       mostraFeedback('1/3 – Verifica del permesso notifiche…');
+      if (Notification.permission === 'denied') {
+        throw new Error('Le notifiche sono bloccate per questo sito. Riattiva il permesso dalle impostazioni di Chrome e poi riprova.');
+      }
       const permission = Notification.permission === 'granted' ? 'granted' : await attendiConLimite(
         Notification.requestPermission(), 60000,
         'La richiesta di autorizzazione non è stata completata. Riprova e consenti le notifiche nel browser.'
@@ -279,8 +282,8 @@
       document.getElementById('normale').hidden = true;
       document.getElementById('attivazione').hidden = false;
       mostraFeedback(('Notification' in window && Notification.permission === 'granted')
-        ? 'Le notifiche risultano già autorizzate. Premi ATTIVA NOTIFICHE per aggiornare la registrazione di questo dispositivo.'
-        : 'Premi ATTIVA NOTIFICHE per autorizzare e registrare questo dispositivo. Puoi tornare alla Bacheca anche senza attivarle.');
+        ? 'Le notifiche risultano già autorizzate. Premi CONSENTI E ASSEGNA IL TOKEN per registrare questo dispositivo.'
+        : 'Premi CONSENTI E ASSEGNA IL TOKEN per autorizzare e registrare questo dispositivo. Puoi annullare e tornare alla Bacheca senza modifiche.');
     } else if (isInstalled) {
       // Ripiego nel caso in cui il reindirizzamento anticipato nell'head non sia riuscito.
       // Non attendere Firebase: l'interfaccia Apps Script deve aprirsi subito.

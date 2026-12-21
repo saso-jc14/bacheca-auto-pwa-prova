@@ -141,6 +141,7 @@
       const token = await attendiConLimite(messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }), 20000,
         'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.');
       if (!token) throw new Error('Firebase non ha restituito un token per questo dispositivo.');
+      console.log('TOKEN FCM RECUPERATO:', token);
       return token;
     }
     function eseguiRitornoAllaBacheca(url) {

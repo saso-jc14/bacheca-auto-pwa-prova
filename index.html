@@ -8,6 +8,22 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon-192.png">
   <title>Bacheca Auto PROVA</title>
+  <script>
+    // Avvio immediato della PWA installata: non interferisce con ritorni e azioni.
+    (function () {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        if (!standalone || params.has('returnUrl') || params.has('baAction')) return;
+        let deviceId = localStorage.getItem('bachecaAutoProvaDeviceId') || '';
+        if (!deviceId) deviceId = 'ba_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 14);
+        localStorage.setItem('bachecaAutoProvaDeviceId', deviceId);
+        const appUrl = new URL('https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec');
+        appUrl.searchParams.set('baDeviceId', deviceId);
+        window.location.replace(appUrl.href);
+      } catch (e) {}
+    })();
+  </script>
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: #eef2f7; font-family: Arial, sans-serif; }
@@ -60,6 +76,7 @@
     const VAPID_KEY = 'BFFItgnJJBksnP21SlMVMWLy0kP_Oi3wTh_UinrphTHjAaNjO3zhAjwv1yQEHc-xyQYXc9YstwMdNVbf0uD19Vc';
     const params = new URLSearchParams(location.search);
     const requestedReturn = params.get('returnUrl') || '';
+    const isInstalled = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     const feedback = document.getElementById('feedback');
     let swRegistration = null;
     let attivazioneInCorso = false;
@@ -124,6 +141,7 @@
       const token = await attendiConLimite(messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }), 20000,
         'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.');
       if (!token) throw new Error('Firebase non ha restituito un token per questo dispositivo.');
+      console.log('TOKEN FCM RECUPERATO:', token);
       return token;
     }
     function eseguiRitornoAllaBacheca(url) {
@@ -135,7 +153,7 @@
       const href = destinazione.href;
       mostraFeedback('Apertura della Bacheca Auto…', 'ok');
       const link = document.getElementById('linkRitorno');
-      link.href = href; link.target = '_top'; link.rel = 'noopener';
+      link.href = href; link.target = '_self'; link.rel = 'noopener';
       try { window.location.replace(href); } catch (e) {}
       window.setTimeout(() => {
         if (location.origin === 'https://saso-jc14.github.io') {
@@ -165,11 +183,15 @@
       if (token) inviaTokenAlDeposito(token);
       else eseguiRitornoAllaBacheca(makeAppUrl());
     }
-    function apriBacheca() {
+    async function apriBacheca() {
       const button = document.getElementById('apri'); button.disabled = true;
-      // L'apertura normale non deve creare un deposito FCM inutilizzato.
-      // Il token viene recuperato soltanto nella procedura esplicita baRegister.
-      vaiAllaBacheca('');
+      try {
+        let token = '';
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { token = await obtainFcmToken(); } catch (e) { mostraFeedback(e.message, 'errore'); }
+        }
+        vaiAllaBacheca(token);
+      } catch (e) { mostraFeedback(e.message || 'Impossibile aprire la Bacheca.', 'errore'); button.disabled = false; }
     }
     async function attivaNotifiche() {
       const button = document.getElementById('attiva'); if (attivazioneInCorso) return;
@@ -194,13 +216,14 @@
     if (params.has('baAction') && !requestedReturn) {
       document.getElementById('normale').hidden = true;
       mostraFeedback('Apertura della Bacheca per eseguire l’azione richiesta…');
-      vaiAllaBacheca('');
+      if ('Notification' in window && Notification.permission === 'granted') obtainFcmToken().then(vaiAllaBacheca).catch(() => vaiAllaBacheca(''));
+      else vaiAllaBacheca('');
     } else if (requestedReturn) {
       document.getElementById('normale').hidden = true; document.getElementById('attivazione').hidden = false;
       mostraFeedback(('Notification' in window && Notification.permission === 'granted')
         ? 'Le notifiche risultano già autorizzate. Premi CONSENTI E ASSEGNA IL TOKEN per registrare questo dispositivo.'
         : 'Premi CONSENTI E ASSEGNA IL TOKEN per autorizzare e registrare questo dispositivo. Puoi annullare e tornare alla Bacheca senza modifiche.');
-    }
+    } else if (isInstalled) vaiAllaBacheca('');
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(error => console.error(error));
   </script>
 </body>

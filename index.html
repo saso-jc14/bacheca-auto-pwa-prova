@@ -9,26 +9,19 @@
   <link rel="icon" href="./icons/icon-192.png">
   <title>Bacheca Auto PROVA</title>
   <script>
-    // Avvio immediato: quando la PWA è installata, apri direttamente Apps Script
-    // prima che il browser mostri la schermata intermedia del launcher.
+    // Avvio immediato della PWA installata: non interferisce con ritorni e azioni.
     (function () {
       try {
         const params = new URLSearchParams(window.location.search);
         const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        // Le procedure di ritorno e le azioni delle notifiche devono restare invariate.
         if (!standalone || params.has('returnUrl') || params.has('baAction')) return;
-
         let deviceId = localStorage.getItem('bachecaAutoProvaDeviceId') || '';
         if (!deviceId) deviceId = 'ba_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 14);
         localStorage.setItem('bachecaAutoProvaDeviceId', deviceId);
-
         const appUrl = new URL('https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec');
         appUrl.searchParams.set('baDeviceId', deviceId);
         window.location.replace(appUrl.href);
-      } catch (e) {
-        // Se il reindirizzamento anticipato non è disponibile, resta attivo
-        // il normale avvio di riserva gestito dallo script in fondo alla pagina.
-      }
+      } catch (e) {}
     })();
   </script>
   <style>
@@ -57,9 +50,7 @@
   <main class="contenitore">
     <h1>Bacheca Auto PROVA</h1>
     <p id="descrizione">Gestione dei movimenti e delle uscite dei veicoli.</p>
-    <div id="normale">
-      <button id="apri" type="button">Apri Bacheca Auto PROVA</button>
-    </div>
+    <div id="normale"><button id="apri" type="button">Apri Bacheca Auto PROVA</button></div>
     <div id="attivazione" hidden>
       <p>Per assegnare il token Firebase a questo dispositivo, consenti le notifiche quando Chrome te lo chiede. La registrazione del token non attiva automaticamente la ricezione: potrai farlo separatamente dalla spunta in Bacheca Auto PROVA.</p>
       <button id="attiva" type="button">CONSENTI E ASSEGNA IL TOKEN</button>
@@ -68,7 +59,6 @@
     <p id="feedback" role="status" aria-live="polite"></p>
     <a id="linkRitorno" href="#" hidden>APRI BACHECA AUTO PROVA</a>
   </main>
-
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
   <script>
@@ -96,37 +86,26 @@
       feedback.classList.remove('errore', 'ok');
       if (tipo) feedback.classList.add(tipo);
     }
-
     function attendiConLimite(promise, millisecondi, messaggio) {
-      return Promise.race([
-        promise,
-        new Promise((_, reject) => setTimeout(() => reject(new Error(messaggio)), millisecondi))
-      ]);
+      return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(messaggio)), millisecondi))]);
     }
-
     function getDeviceId() {
       let id = String(params.get('baDeviceId') || '').trim();
       try { id = id || localStorage.getItem('bachecaAutoProvaDeviceId') || ''; } catch (e) {}
       if (!id) id = 'ba_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 14);
-      try {
-        localStorage.setItem('bachecaAutoProvaDeviceId', id);
-      } catch (e) {}
+      try { localStorage.setItem('bachecaAutoProvaDeviceId', id); } catch (e) {}
       return id;
     }
-
     function safeReturnUrl() {
       if (!requestedReturn) return APP_URL;
       try {
-        const u = new URL(requestedReturn);
-        const allowed = new URL(APP_URL);
+        const u = new URL(requestedReturn), allowed = new URL(APP_URL);
         if (u.origin === allowed.origin && u.pathname === allowed.pathname) return u.href;
       } catch (e) {}
       return APP_URL;
     }
-
-    function makeAppUrl(token) {
+    function makeAppUrl() {
       const target = new URL(safeReturnUrl());
-      if (token) target.searchParams.set('fcmToken', token);
       target.searchParams.set('baDeviceId', getDeviceId());
       if (params.has('baRegister')) target.searchParams.set('baPushRegistration', '1');
       for (const key of ['baAction', 'baMovementId', 'baActionKey', 'baNotificationType']) {
@@ -135,84 +114,46 @@
       }
       return target.href;
     }
-
     async function prepareServiceWorker() {
       if (!('serviceWorker' in navigator)) throw new Error('Questo browser non supporta i Service Worker.');
       mostraFeedback('1/3 – Preparazione del servizio notifiche…');
-      swRegistration = await attendiConLimite(
-        navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }),
-        15000,
-        'Il servizio notifiche non risponde. Chiudi questa schermata, riapri la Bacheca e riprova.'
-      );
-      if (!swRegistration.active) {
-        await attendiConLimite(
-          navigator.serviceWorker.ready,
-          15000,
-          'Il servizio notifiche non si è avviato entro 15 secondi. Il dispositivo non è stato registrato.'
-        );
-      }
+      swRegistration = await attendiConLimite(navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }), 15000,
+        'Il servizio notifiche non risponde. Chiudi questa schermata, riapri la Bacheca e riprova.');
+      if (!swRegistration.active) await attendiConLimite(navigator.serviceWorker.ready, 15000,
+        'Il servizio notifiche non si è avviato entro 15 secondi. Il dispositivo non è stato registrato.');
       return swRegistration;
     }
-
     async function obtainFcmToken() {
       if (!('Notification' in window)) throw new Error('Questo browser non supporta le notifiche.');
       if (!window.isSecureContext) throw new Error('Le notifiche richiedono una connessione HTTPS.');
       mostraFeedback('1/3 – Verifica del permesso notifiche…');
-      if (Notification.permission === 'denied') {
-        throw new Error('Le notifiche sono bloccate per questo sito. Riattiva il permesso dalle impostazioni di Chrome e poi riprova.');
-      }
-      const permission = Notification.permission === 'granted' ? 'granted' : await attendiConLimite(
-        Notification.requestPermission(), 60000,
-        'La richiesta di autorizzazione non è stata completata. Riprova e consenti le notifiche nel browser.'
-      );
+      if (Notification.permission === 'denied') throw new Error('Le notifiche sono bloccate per questo sito. Riattiva il permesso dalle impostazioni di Chrome e poi riprova.');
+      const permission = Notification.permission === 'granted' ? 'granted' : await attendiConLimite(Notification.requestPermission(), 60000,
+        'La richiesta di autorizzazione non è stata completata. Riprova e consenti le notifiche nel browser.');
       if (permission !== 'granted') throw new Error('Permesso notifiche non concesso. Puoi abilitarlo dalle impostazioni del browser e riprovare.');
       await prepareServiceWorker();
-      mostraFeedback('2/3 – Collegamento a Firebase e acquisizione del token…');
+      mostraFeedback('2/3 – Collegamento a Firebase e recupero del token…');
       if (typeof firebase === 'undefined' || !firebase.apps) throw new Error('Le librerie Firebase non sono state caricate. Controlla la connessione e riprova.');
       if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       const messaging = firebase.messaging();
-      // Conserviamo il token corrente: non cancelliamo una registrazione valida prima
-      // che il nuovo token sia stato ricevuto e consegnato alla Bacheca.
-      const token = await attendiConLimite(
-        messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }),
-        20000,
-        'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.'
-      );
+      // Si mantiene il comportamento Firebase già presente: getToken restituisce il token
+      // corrente se valido e gestisce l'eventuale rinnovo richiesto dall'SDK.
+      const token = await attendiConLimite(messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }), 20000,
+        'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.');
       if (!token) throw new Error('Firebase non ha restituito un token per questo dispositivo.');
       return token;
     }
-
     function eseguiRitornoAllaBacheca(url) {
       let destinazione;
       try {
         destinazione = new URL(url);
-        if (destinazione.origin !== 'https://script.google.com' ||
-            !destinazione.pathname.startsWith('/macros/s/')) {
-          throw new Error('Indirizzo di ritorno non valido.');
-        }
-      } catch (e) {
-        mostraFeedback('Impossibile tornare alla Bacheca: indirizzo di destinazione non valido.', 'errore');
-        return;
-      }
-
+        if (destinazione.origin !== 'https://script.google.com' || !destinazione.pathname.startsWith('/macros/s/')) throw new Error('Indirizzo di ritorno non valido.');
+      } catch (e) { mostraFeedback('Impossibile tornare alla Bacheca: indirizzo di destinazione non valido.', 'errore'); return; }
       const href = destinazione.href;
       mostraFeedback('Apertura della Bacheca Auto…', 'ok');
-
-      // La navigazione deve partire direttamente nella finestra corrente.
-      // Un link con hidden=true non è attivabile in modo affidabile tramite
-      // click() e può lasciare l'utente bloccato nella PWA.
       const link = document.getElementById('linkRitorno');
-      link.href = href;
-      link.target = '_self';
-      link.rel = 'noopener';
-      try {
-        window.location.replace(href);
-      } catch (e) {
-        // Il collegamento visibile resta disponibile come ripiego manuale.
-      }
-
-      // Non tentare una seconda navigazione concorrente: se il browser non
-      // ha lasciato la PWA, mostra un collegamento reale e utilizzabile.
+      link.href = href; link.target = '_self'; link.rel = 'noopener';
+      try { window.location.replace(href); } catch (e) {}
       window.setTimeout(() => {
         if (location.origin === 'https://saso-jc14.github.io') {
           link.hidden = false;
@@ -220,79 +161,69 @@
         }
       }, 2500);
     }
-
-    function vaiAllaBacheca(token) {
-      const destinazione = makeAppUrl(token || '');
-      mostraFeedback('Ritorno alla Bacheca Auto…', 'ok');
-      eseguiRitornoAllaBacheca(destinazione);
+    function inviaTokenAlDeposito(token) {
+      if (!token) { eseguiRitornoAllaBacheca(makeAppUrl()); return; }
+      mostraFeedback('3/3 – Invio del token al deposito temporaneo sicuro…', 'ok');
+      const form = document.createElement('form');
+      form.method = 'POST'; form.action = APP_URL; form.target = '_self'; form.style.display = 'none';
+      const fields = {
+        baPushDeposit: '1', token: token, deviceId: getDeviceId(), userAgent: navigator.userAgent || '',
+        returnUrl: safeReturnUrl(), baPushRegistration: params.has('baRegister') ? '1' : '',
+        baAction: params.get('baAction') || '', baMovementId: params.get('baMovementId') || '',
+        baActionKey: params.get('baActionKey') || '', baNotificationType: params.get('baNotificationType') || ''
+      };
+      Object.keys(fields).forEach(key => {
+        const input = document.createElement('input'); input.type = 'hidden'; input.name = key; input.value = fields[key]; form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
     }
-
+    function vaiAllaBacheca(token) {
+      if (token) inviaTokenAlDeposito(token);
+      else eseguiRitornoAllaBacheca(makeAppUrl());
+    }
     async function apriBacheca() {
-      const button = document.getElementById('apri');
-      button.disabled = true;
+      const button = document.getElementById('apri'); button.disabled = true;
       try {
         let token = '';
         if ('Notification' in window && Notification.permission === 'granted') {
           try { token = await obtainFcmToken(); } catch (e) { mostraFeedback(e.message, 'errore'); }
         }
         vaiAllaBacheca(token);
-      } catch (e) {
-        mostraFeedback(e.message || 'Impossibile aprire la Bacheca.', 'errore');
-        button.disabled = false;
-      }
+      } catch (e) { mostraFeedback(e.message || 'Impossibile aprire la Bacheca.', 'errore'); button.disabled = false; }
     }
-
     async function attivaNotifiche() {
-      const button = document.getElementById('attiva');
-      if (attivazioneInCorso) return;
-      attivazioneInCorso = true;
-      button.disabled = true;
-      mostraFeedback('Avvio dell’attivazione. Lascia aperta questa schermata…');
+      const button = document.getElementById('attiva'); if (attivazioneInCorso) return;
+      attivazioneInCorso = true; button.disabled = true; mostraFeedback('Avvio dell’attivazione. Lascia aperta questa schermata…');
       try {
         const token = await obtainFcmToken();
-        mostraFeedback('3/3 – Token ottenuto. Ritorno alla Bacheca per completare la registrazione…', 'ok');
-        button.textContent = 'RITORNO ALLA BACHECA…';
-        vaiAllaBacheca(token);
+        mostraFeedback('3/3 – Token ottenuto. Invio al deposito e ritorno alla Bacheca…', 'ok');
+        button.textContent = 'RITORNO ALLA BACHECA…'; vaiAllaBacheca(token);
       } catch (e) {
         attivazioneInCorso = false;
         mostraFeedback('ATTIVAZIONE NON COMPLETATA\n' + (e && e.message ? e.message : 'Errore imprevisto durante l’attivazione.'), 'errore');
         button.disabled = false;
       }
     }
-
     document.getElementById('apri').addEventListener('click', apriBacheca);
     document.getElementById('attiva').addEventListener('click', attivaNotifiche);
     function tornaAllaBachecaSenzaNotifiche() {
-      const target = new URL(makeAppUrl(''));
-      target.searchParams.set('baPushSkip', '1');
-      eseguiRitornoAllaBacheca(target.href);
+      const target = new URL(makeAppUrl()); target.searchParams.set('baPushSkip', '1'); eseguiRitornoAllaBacheca(target.href);
     }
     document.getElementById('tornaIndietro').addEventListener('click', tornaAllaBachecaSenzaNotifiche);
     document.getElementById('senza').addEventListener('click', tornaAllaBachecaSenzaNotifiche);
-
     if (params.has('baAction') && !requestedReturn) {
       document.getElementById('normale').hidden = true;
       mostraFeedback('Apertura della Bacheca per eseguire l’azione richiesta…');
-      if ('Notification' in window && Notification.permission === 'granted') {
-        obtainFcmToken().then(vaiAllaBacheca).catch(() => vaiAllaBacheca(''));
-      } else {
-        vaiAllaBacheca('');
-      }
+      if ('Notification' in window && Notification.permission === 'granted') obtainFcmToken().then(vaiAllaBacheca).catch(() => vaiAllaBacheca(''));
+      else vaiAllaBacheca('');
     } else if (requestedReturn) {
-      document.getElementById('normale').hidden = true;
-      document.getElementById('attivazione').hidden = false;
+      document.getElementById('normale').hidden = true; document.getElementById('attivazione').hidden = false;
       mostraFeedback(('Notification' in window && Notification.permission === 'granted')
         ? 'Le notifiche risultano già autorizzate. Premi CONSENTI E ASSEGNA IL TOKEN per registrare questo dispositivo.'
         : 'Premi CONSENTI E ASSEGNA IL TOKEN per autorizzare e registrare questo dispositivo. Puoi annullare e tornare alla Bacheca senza modifiche.');
-    } else if (isInstalled) {
-      // Ripiego nel caso in cui il reindirizzamento anticipato nell'head non sia riuscito.
-      // Non attendere Firebase: l'interfaccia Apps Script deve aprirsi subito.
-      vaiAllaBacheca('');
-    }
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(error => console.error(error));
-    }
+    } else if (isInstalled) vaiAllaBacheca('');
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(error => console.error(error));
   </script>
 </body>
 </html>

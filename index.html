@@ -124,46 +124,17 @@
       return APP_URL;
     }
 
-
-function makeAppUrl(token) {
-  const target = new URL(safeReturnUrl());
-
-  const deviceId = getDeviceId();
-  if (!deviceId) {
-    throw new Error(
-      'Identificativo del dispositivo non disponibile.'
-    );
-  }
-
-  target.searchParams.delete('fcmToken');
-  target.searchParams.delete('baDeviceId');
-  target.searchParams.delete('baPushRegistration');
-  target.searchParams.delete('baPushSkip');
-
-  if (token) {
-    target.searchParams.set('fcmToken', String(token).trim());
-  }
-
-  target.searchParams.set('baDeviceId', deviceId);
-
-  // La richiesta di registrazione viene mantenuta
-  // soltanto quando la PWA è stata aperta per assegnare il token.
-  if (params.has('baRegister')) {
-    target.searchParams.set('baPushRegistration', '1');
-  }
-
-  for (const key of [
-    'baAction',
-    'baMovementId',
-    'baActionKey',
-    'baNotificationType'
-  ]) {
-    const value = params.get(key);
-    if (value) target.searchParams.set(key, value);
-  }
-
-  return target.href;
-}
+    function makeAppUrl(token) {
+      const target = new URL(safeReturnUrl());
+      if (token) target.searchParams.set('fcmToken', token);
+      target.searchParams.set('baDeviceId', getDeviceId());
+      if (params.has('baRegister')) target.searchParams.set('baPushRegistration', '1');
+      for (const key of ['baAction', 'baMovementId', 'baActionKey', 'baNotificationType']) {
+        const value = params.get(key);
+        if (value) target.searchParams.set(key, value);
+      }
+      return target.href;
+    }
 
     async function prepareServiceWorker() {
       if (!('serviceWorker' in navigator)) throw new Error('Questo browser non supporta i Service Worker.');
@@ -211,62 +182,44 @@ function makeAppUrl(token) {
       return token;
     }
 
-
-      function eseguiRitornoAllaBacheca(url) {
-        const link = document.getElementById('linkRitorno');
-      
-        let destinazione;
-      
-        try {
-          destinazione = new URL(url);
-      
-          const app = new URL(APP_URL);
-      
-          if (
-            destinazione.origin !== app.origin ||
-            destinazione.pathname !== app.pathname
-          ) {
-            throw new Error('Indirizzo di ritorno non valido.');
-          }
-      
-          if (link) {
-            link.href = destinazione.href;
-            link.target = '_self';
-            link.rel = 'noopener';
-          }
-      
-        } catch (e) {
-          mostraFeedback(
-            'Impossibile tornare alla Bacheca: indirizzo non valido.',
-            'errore'
-          );
-          return;
+    function eseguiRitornoAllaBacheca(url) {
+      let destinazione;
+      try {
+        destinazione = new URL(url);
+        if (destinazione.origin !== 'https://script.google.com' ||
+            !destinazione.pathname.startsWith('/macros/s/')) {
+          throw new Error('Indirizzo di ritorno non valido.');
         }
-      
-        mostraFeedback(
-          'Ritorno alla Bacheca Auto in corso…',
-          'ok'
-        );
-      
-        // Un solo tentativo di navigazione automatica.
-        window.location.replace(destinazione.href);
-      
-        // Se la navigazione non è avvenuta, rendiamo disponibile
-        // un collegamento manuale effettivamente utilizzabile.
-        window.setTimeout(function () {
-          if (
-            location.origin === 'https://saso-jc14.github.io' &&
-            link
-          ) {
-            link.hidden = false;
-      
-            mostraFeedback(
-              'Il ritorno automatico non è riuscito. Premi APRI BACHECA AUTO per completare il passaggio.',
-              'errore'
-            );
-          }
-        }, 3000);
+      } catch (e) {
+        mostraFeedback('Impossibile tornare alla Bacheca: indirizzo di destinazione non valido.', 'errore');
+        return;
       }
+
+      const href = destinazione.href;
+      mostraFeedback('Apertura della Bacheca Auto…', 'ok');
+
+      // La navigazione deve partire direttamente nella finestra corrente.
+      // Un link con hidden=true non è attivabile in modo affidabile tramite
+      // click() e può lasciare l'utente bloccato nella PWA.
+      const link = document.getElementById('linkRitorno');
+      link.href = href;
+      link.target = '_self';
+      link.rel = 'noopener';
+      try {
+        window.location.replace(href);
+      } catch (e) {
+        // Il collegamento visibile resta disponibile come ripiego manuale.
+      }
+
+      // Non tentare una seconda navigazione concorrente: se il browser non
+      // ha lasciato la PWA, mostra un collegamento reale e utilizzabile.
+      window.setTimeout(() => {
+        if (location.origin === 'https://saso-jc14.github.io') {
+          link.hidden = false;
+          mostraFeedback('Il ritorno automatico non è stato completato. Premi il pulsante qui sotto per aprire la Bacheca.', 'errore');
+        }
+      }, 2500);
+    }
 
     function vaiAllaBacheca(token) {
       const destinazione = makeAppUrl(token || '');
@@ -342,4 +295,4 @@ function makeAppUrl(token) {
     }
   </script>
 </body>
-</htm
+</html>

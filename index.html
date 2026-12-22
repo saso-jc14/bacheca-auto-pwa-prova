@@ -152,6 +152,7 @@
       const fields = {
         baPushDeposit: '1', token: token, deviceId: getDeviceId(), userAgent: navigator.userAgent || '',
         returnUrl: safeReturnUrl(), baPushRegistration: params.has('baRegister') ? '1' : '',
+        baPushTicket: params.get('baPushTicket') || '',
         baAction: params.get('baAction') || '', baMovementId: params.get('baMovementId') || '',
         baActionKey: params.get('baActionKey') || '', baNotificationType: params.get('baNotificationType') || ''
       };

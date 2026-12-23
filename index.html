@@ -16,10 +16,7 @@
     h1 { font-size: 28px; margin: 0 0 12px; }
     p { color: #53657b; line-height: 1.5; }
     button { width: 100%; padding: 16px; margin-top: 12px; border: 0; border-radius: 10px; background: #183153; color: white; font-size: 16px; font-weight: bold; cursor: pointer; }
-    button.secondario { background: #e8edf4; color: #183153; }
     button:disabled { opacity: .6; cursor: wait; }
-    .barra-superiore { width: 100%; max-width: 440px; margin: 0 auto 12px; text-align: left; }
-    .torna { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px; padding: 10px 15px; background: #dce5ef; color: #183153; font-size: 14px; font-weight: 700; cursor: pointer; }
     #feedback { min-height: 44px; margin-top: 16px; padding: 10px 12px; border-radius: 9px; background: #f3f6fa; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 14px; }
     #feedback.errore { background: #fff0f0; color: #9b1c1c; }
     #feedback.ok { background: #edf8f0; color: #176534; }
@@ -28,9 +25,6 @@
   </style>
 </head>
 <body>
-  <div class="barra-superiore">
-    <button id="tornaIndietro" class="torna" type="button" aria-label="Torna alla Bacheca">← TORNA ALLA BACHECA</button>
-  </div>
   <main class="contenitore">
     <h1>Bacheca Auto PROVA</h1>
     <p id="descrizione">Gestione dei movimenti e delle uscite dei veicoli.</p>
@@ -38,7 +32,6 @@
     <div id="attivazione" hidden>
       <p>Per attivare le notifiche, consenti la richiesta del browser. La PWA recupererà il Token FCM e lo consegnerà al deposito temporaneo; successivamente inserirai il codice personale nella pagina di conferma.</p>
       <button id="attiva" type="button">CONTINUA E AUTORIZZA</button>
-      <button id="senza" class="secondario" type="button">ANNULLA E TORNA ALLA BACHECA</button>
     </div>
     <p id="feedback" role="status" aria-live="polite"></p>
     <a id="linkRitorno" href="#" hidden>APRI BACHECA AUTO PROVA</a>
@@ -59,9 +52,7 @@
       if (!valore) valore = APP_URL_PREDEFINITO;
       try {
         const candidato = new URL(valore);
-        if (candidato.protocol === 'https:' &&
-            candidato.origin === 'https://script.google.com' &&
-            /^\/macros\/s\/[^/]+\/exec$/.test(candidato.pathname)) {
+        if (candidato.protocol === 'https:' && candidato.origin === 'https://script.google.com' && /^\/macros\/s\/[^/]+\/exec$/.test(candidato.pathname)) {
           const endpoint = candidato.origin + candidato.pathname;
           try { localStorage.setItem('bachecaAutoProvaAppUrl', endpoint); } catch (e) {}
           return endpoint;
@@ -69,7 +60,6 @@
       } catch (e) {}
       return APP_URL_PREDEFINITO;
     })();
-    const PWA_URL = 'https://saso-jc14.github.io/bacheca-auto-pwa-prova/';
     const FIREBASE_CONFIG = {
       apiKey: 'AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA',
       authDomain: 'bacheca-auto-prova.firebaseapp.com',
@@ -83,6 +73,7 @@
     const feedback = document.getElementById('feedback');
     let swRegistration = null;
     let attivazioneInCorso = false;
+
     function mostraFeedback(testo, tipo) {
       feedback.textContent = testo || '';
       feedback.classList.remove('errore', 'ok');
@@ -121,6 +112,8 @@
       mostraFeedback('1/3 – Preparazione del servizio notifiche…');
       swRegistration = await attendiConLimite(navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }), 15000,
         'Il servizio notifiche non risponde. Chiudi questa schermata, riapri la Bacheca e riprova.');
+      // Richiede esplicitamente il controllo aggiornamenti: evita di restare su un worker precedente.
+      try { await swRegistration.update(); } catch (e) { console.warn('Aggiornamento Service Worker non disponibile:', e); }
       if (!swRegistration.active) await attendiConLimite(navigator.serviceWorker.ready, 15000,
         'Il servizio notifiche non si è avviato entro 15 secondi. Il dispositivo non è stato registrato.');
       return swRegistration;
@@ -138,8 +131,6 @@
       if (typeof firebase === 'undefined' || !firebase.apps) throw new Error('Le librerie Firebase non sono state caricate. Controlla la connessione e riprova.');
       if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
       const messaging = firebase.messaging();
-      // Si mantiene il comportamento Firebase già presente: getToken restituisce il token
-      // corrente se valido e gestisce l'eventuale rinnovo richiesto dall'SDK.
       const token = await attendiConLimite(messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }), 20000,
         'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.');
       if (!token) throw new Error('Firebase non ha restituito un token per questo dispositivo.');
@@ -160,7 +151,7 @@
       window.setTimeout(() => {
         if (location.origin === 'https://saso-jc14.github.io') {
           link.hidden = false;
-          mostraFeedback('Il ritorno automatico non è stato completato. Premi il pulsante qui sotto per aprire la Bacheca.', 'errore');
+          mostraFeedback('Il ritorno automatico non è stato completato. Premi il collegamento qui sotto per aprire la Bacheca.', 'errore');
         }
       }, 2500);
     }
@@ -189,7 +180,6 @@
     function apriBacheca() {
       const button = document.getElementById('apri'); button.disabled = true;
       // L'apertura normale non deve creare un deposito FCM inutilizzato.
-      // Il token viene recuperato soltanto nella procedura esplicita baRegister.
       vaiAllaBacheca('');
     }
     async function attivaNotifiche() {
@@ -197,8 +187,9 @@
       attivazioneInCorso = true; button.disabled = true; mostraFeedback('Avvio dell’attivazione. Lascia aperta questa schermata…');
       try {
         const token = await obtainFcmToken();
-        mostraFeedback('3/3 – Token ottenuto. Invio al deposito e ritorno alla Bacheca…', 'ok');
-        button.textContent = 'RITORNO ALLA BACHECA…'; vaiAllaBacheca(token);
+        mostraFeedback('3/3 – Token ottenuto. Invio al deposito temporaneo…', 'ok');
+        button.textContent = 'INVIO TOKEN…';
+        vaiAllaBacheca(token);
       } catch (e) {
         attivazioneInCorso = false;
         mostraFeedback('ATTIVAZIONE NON COMPLETATA\n' + (e && e.message ? e.message : 'Errore imprevisto durante l’attivazione.'), 'errore');
@@ -207,28 +198,26 @@
     }
     document.getElementById('apri').addEventListener('click', apriBacheca);
     document.getElementById('attiva').addEventListener('click', attivaNotifiche);
-    function tornaAllaBachecaSenzaNotifiche() {
-      const target = new URL(makeAppUrl()); target.searchParams.set('baPushSkip', '1'); eseguiRitornoAllaBacheca(target.href);
-    }
-    document.getElementById('tornaIndietro').addEventListener('click', tornaAllaBachecaSenzaNotifiche);
-    document.getElementById('senza').addEventListener('click', tornaAllaBachecaSenzaNotifiche);
     if (params.has('baAction') && !requestedReturn) {
       document.getElementById('normale').hidden = true;
       mostraFeedback('Apertura della Bacheca per eseguire l’azione richiesta…');
       vaiAllaBacheca('');
     } else if (requestedReturn) {
-      document.getElementById('normale').hidden = true; document.getElementById('attivazione').hidden = false;
+      document.getElementById('normale').hidden = true;
+      document.getElementById('attivazione').hidden = false;
       const permessoGiaConcesso = ('Notification' in window && Notification.permission === 'granted');
       mostraFeedback(permessoGiaConcesso
         ? 'Autorizzazione notifiche già concessa. Recupero automatico del Token FCM…'
-        : 'Per autorizzare le notifiche, premi CONTINUA e consenti la richiesta del browser. Il Token sarà poi depositato automaticamente.');
-      // Se il browser ha già concesso il permesso, non chiediamo un secondo
-      // clic: recuperiamo subito il token e lo inviamo al deposito.
+        : 'Per autorizzare le notifiche, premi CONTINUA E AUTORIZZA e consenti la richiesta del browser. Il Token sarà poi depositato automaticamente.');
       if (params.has('baRegister') && permessoGiaConcesso) {
         window.setTimeout(() => attivaNotifiche(), 0);
       }
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(error => console.error(error));
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
+        .then(registration => registration.update().catch(() => {}))
+        .catch(error => console.error(error));
+    }
   </script>
 </body>
 </html>

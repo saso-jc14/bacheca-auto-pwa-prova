@@ -1,6 +1,251 @@
 <!doctype html>
 <html lang="it">
+<head><!doctype html>
+<html lang="it">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183153">
+  <meta name="description" content="Bacheca Auto PROVA">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <title>Bacheca Auto PROVA</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #eef2f7; font-family: Arial, sans-serif; }
+    body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; color: #183153; }
+    .contenitore { width: 100%; max-width: 440px; padding: 35px 24px; text-align: center; background: white; border-radius: 18px; box-shadow: 0 5px 25px rgba(0,0,0,.10); }
+    h1 { font-size: 28px; margin: 0 0 12px; }
+    p { color: #53657b; line-height: 1.5; }
+    button { width: 100%; padding: 16px; margin-top: 12px; border: 0; border-radius: 10px; background: #183153; color: white; font-size: 16px; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #feedback { min-height: 44px; margin-top: 16px; padding: 10px 12px; border-radius: 9px; background: #f3f6fa; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 14px; }
+    #feedback.errore { background: #fff0f0; color: #9b1c1c; }
+    #feedback.ok { background: #edf8f0; color: #176534; }
+    #linkRitorno { display:block; margin-top:14px; padding:14px 12px; border-radius:10px; background:#183153; color:#fff; font-weight:700; text-decoration:none; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="contenitore">
+    <h1>Bacheca Auto PROVA</h1>
+    <p id="descrizione">Gestione dei movimenti e delle uscite dei veicoli.</p>
+    <div id="normale"><button id="apri" type="button">Apri Bacheca Auto PROVA</button></div>
+    <div id="attivazione" hidden>
+      <p>La richiesta di attivazione è stata ricevuta dalla Bacheca. Consenti le notifiche: la PWA recupererà il Token FCM e lo consegnerà al deposito temporaneo di Apps Script. Poi inserirai il codice personale nella pagina di conferma.</p>
+      <button id="attiva" type="button">CONTINUA E AUTORIZZA</button>
+    </div>
+    <p id="feedback" role="status" aria-live="polite"></p>
+    <a id="linkRitorno" href="#" hidden>APRI BACHECA AUTO PROVA</a>
+  </main>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
+  <script>
+    'use strict';
+    const params = new URLSearchParams(location.search);
+    const APP_URL_PREDEFINITO = 'https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec';
+    const APP_URL = (() => {
+      let valore = params.get('appUrl') || '';
+      if (!valore) {
+        try { valore = localStorage.getItem('bachecaAutoProvaAppUrl') || ''; } catch (e) {}
+      }
+      if (!valore) valore = APP_URL_PREDEFINITO;
+      try {
+        const candidato = new URL(valore);
+        if (candidato.protocol === 'https:' && candidato.origin === 'https://script.google.com' && /^\/macros\/s\/[^/]+\/exec$/.test(candidato.pathname)) {
+          const endpoint = candidato.origin + candidato.pathname;
+          try { localStorage.setItem('bachecaAutoProvaAppUrl', endpoint); } catch (e) {}
+          return endpoint;
+        }
+      } catch (e) {}
+      return APP_URL_PREDEFINITO;
+    })();
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA',
+      authDomain: 'bacheca-auto-prova.firebaseapp.com',
+      projectId: 'bacheca-auto-prova',
+      storageBucket: 'bacheca-auto-prova.firebasestorage.app',
+      messagingSenderId: '418057047264',
+      appId: '1:418057047264:web:1c1e9ff856571c2f1d9485'
+    };
+    const VAPID_KEY = 'BFFItgnJJBksnP21SlMVMWLy0kP_Oi3wTh_UinrphTHjAaNjO3zhAjwv1yQEHc-xyQYXc9YstwMdNVbf0uD19Vc';
+    const contextId = String(params.get('baPushContext') || '').replace(/[^A-Za-z0-9]/g, '');
+    const requestedReturn = params.get('returnUrl') || '';
+    const feedback = document.getElementById('feedback');
+    let swRegistration = null;
+    let attivazioneInCorso = false;
+
+    function mostraFeedback(testo, tipo) {
+      feedback.textContent = testo || '';
+      feedback.classList.remove('errore', 'ok');
+      if (tipo) feedback.classList.add(tipo);
+    }
+    function attendiConLimite(promise, millisecondi, messaggio) {
+      return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(messaggio)), millisecondi))]);
+    }
+    function getDeviceId() {
+      let id = String(params.get('baDeviceId') || '').trim();
+      try { id = id || localStorage.getItem('bachecaAutoProvaDeviceId') || ''; } catch (e) {}
+      if (!id) id = 'ba_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 14);
+      try { localStorage.setItem('bachecaAutoProvaDeviceId', id); } catch (e) {}
+      return id;
+    }
+    function safeReturnUrl() {
+      if (!requestedReturn) return APP_URL;
+      try {
+        const u = new URL(requestedReturn), allowed = new URL(APP_URL);
+        if (u.origin === allowed.origin && u.pathname === allowed.pathname) return u.href;
+      } catch (e) {}
+      return APP_URL;
+    }
+    function makeAppUrl() {
+      const target = new URL(safeReturnUrl());
+      target.searchParams.set('baDeviceId', getDeviceId());
+      for (const key of ['baAction', 'baMovementId', 'baActionKey', 'baNotificationType']) {
+        const value = params.get(key);
+        if (value) target.searchParams.set(key, value);
+      }
+      return target.href;
+    }
+    async function prepareServiceWorker() {
+      if (!('serviceWorker' in navigator)) throw new Error('Questo browser non supporta i Service Worker.');
+      mostraFeedback('1/3 – Preparazione del servizio notifiche…');
+      swRegistration = await attendiConLimite(
+        navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }),
+        15000,
+        'Il servizio notifiche non risponde. Chiudi questa schermata, riapri la Bacheca e riprova.'
+      );
+      try { await swRegistration.update(); } catch (e) { console.warn('Aggiornamento Service Worker non disponibile:', e); }
+      if (!swRegistration.active) {
+        await attendiConLimite(navigator.serviceWorker.ready, 15000,
+          'Il servizio notifiche non si è avviato entro 15 secondi. Il dispositivo non è stato registrato.');
+      }
+      return swRegistration;
+    }
+    async function obtainFcmToken() {
+      if (!('Notification' in window)) throw new Error('Questo browser non supporta le notifiche.');
+      if (!window.isSecureContext) throw new Error('Le notifiche richiedono una connessione HTTPS.');
+      if (Notification.permission === 'denied') throw new Error('Le notifiche sono bloccate per questo sito. Riattiva il permesso dalle impostazioni di Chrome e poi riprova.');
+      const permission = Notification.permission === 'granted'
+        ? 'granted'
+        : await attendiConLimite(Notification.requestPermission(), 60000,
+          'La richiesta di autorizzazione non è stata completata. Riprova e consenti le notifiche nel browser.');
+      if (permission !== 'granted') throw new Error('Permesso notifiche non concesso. Puoi abilitarlo dalle impostazioni del browser e riprovare.');
+      await prepareServiceWorker();
+      mostraFeedback('2/3 – Collegamento a Firebase e recupero del token…');
+      if (typeof firebase === 'undefined' || !firebase.apps) throw new Error('Le librerie Firebase non sono state caricate. Controlla la connessione e riprova.');
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      const messaging = firebase.messaging();
+      const token = await attendiConLimite(
+        messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: swRegistration }),
+        20000,
+        'Firebase non ha restituito il token entro 20 secondi. Verifica la connessione e riprova.'
+      );
+      if (!token) throw new Error('Firebase non ha restituito un token per questo dispositivo.');
+      return token;
+    }
+    function eseguiRitornoAllaBacheca(url) {
+      let destinazione;
+      try {
+        destinazione = new URL(url);
+        const app = new URL(APP_URL);
+        if (destinazione.origin !== app.origin || destinazione.pathname !== app.pathname) throw new Error('Indirizzo di ritorno non valido.');
+      } catch (e) {
+        mostraFeedback('Impossibile tornare alla Bacheca: indirizzo di destinazione non valido.', 'errore');
+        return;
+      }
+      const href = destinazione.href;
+      mostraFeedback('Apertura della Bacheca Auto…', 'ok');
+      const link = document.getElementById('linkRitorno');
+      link.href = href; link.target = '_top'; link.rel = 'noopener';
+      try { window.location.replace(href); } catch (e) {}
+      window.setTimeout(() => {
+        if (location.origin === 'https://saso-jc14.github.io') {
+          link.hidden = false;
+          mostraFeedback('Il ritorno automatico non è stato completato. Premi il collegamento qui sotto per aprire la Bacheca.', 'errore');
+        }
+      }, 2500);
+    }
+    function inviaTokenAlDeposito(token) {
+      if (!token) throw new Error('Token FCM mancante.');
+      if (!contextId) throw new Error('Riferimento temporaneo mancante. Riapri l’attivazione dalla Bacheca.');
+      mostraFeedback('3/3 – Invio del Token FCM al deposito temporaneo sicuro…', 'ok');
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = APP_URL;
+      form.target = '_self';
+      form.style.display = 'none';
+      // Dati inviati alla Bacheca: token e riferimento casuale del flusso.
+      // Nessun ID dispositivo, codice personale, account, sessione o user-agent.
+      const fields = { baPushDeposit: '1', token: token, baPushContext: contextId };
+      Object.keys(fields).forEach(key => {
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = key; input.value = fields[key];
+        form.appendChild(input);
+      });
+      document.body.appendChild(form);
+      form.submit();
+    }
+    function apriBacheca() {
+      const button = document.getElementById('apri');
+      button.disabled = true;
+      // L'apertura normale non crea depositi FCM e non richiede token.
+      eseguiRitornoAllaBacheca(makeAppUrl());
+    }
+    async function attivaNotifiche() {
+      const button = document.getElementById('attiva');
+      if (attivazioneInCorso) return;
+      if (!contextId) {
+        mostraFeedback('Richiesta di attivazione non valida. Torna alla Bacheca e riprova.', 'errore');
+        button.disabled = true;
+        return;
+      }
+      attivazioneInCorso = true;
+      button.disabled = true;
+      mostraFeedback('Avvio dell’attivazione. Lascia aperta questa schermata…');
+      try {
+        const token = await obtainFcmToken();
+        mostraFeedback('3/3 – Token ottenuto. Invio al deposito temporaneo…', 'ok');
+        button.textContent = 'INVIO TOKEN…';
+        inviaTokenAlDeposito(token);
+      } catch (e) {
+        attivazioneInCorso = false;
+        mostraFeedback('ATTIVAZIONE NON COMPLETATA\n' + (e && e.message ? e.message : 'Errore imprevisto durante l’attivazione.'), 'errore');
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById('apri').addEventListener('click', apriBacheca);
+    document.getElementById('attiva').addEventListener('click', attivaNotifiche);
+
+    if (params.has('baAction') && !params.has('baRegister')) {
+      document.getElementById('normale').hidden = true;
+      mostraFeedback('Apertura della Bacheca per eseguire l’azione richiesta…');
+      eseguiRitornoAllaBacheca(makeAppUrl());
+    } else if (params.has('baRegister')) {
+      document.getElementById('normale').hidden = true;
+      document.getElementById('attivazione').hidden = false;
+      if (!contextId) {
+        document.getElementById('attiva').disabled = true;
+        mostraFeedback('Riferimento temporaneo di attivazione assente. Torna alla Bacheca e ripeti la procedura.', 'errore');
+      } else {
+        const permessoGiaConcesso = ('Notification' in window && Notification.permission === 'granted');
+        mostraFeedback(permessoGiaConcesso
+          ? 'Autorizzazione notifiche già concessa. Recupero automatico del Token FCM…'
+          : 'Per autorizzare le notifiche, premi CONTINUA E AUTORIZZA e consenti la richiesta del browser. Il Token sarà poi depositato automaticamente.');
+        if (permessoGiaConcesso) window.setTimeout(() => attivaNotifiche(), 0);
+      }
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' })
+        .then(registration => registration.update().catch(() => {}))
+        .catch(error => console.error(error));
+    }
+  </script>
+</body>
+</html>
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#183153">

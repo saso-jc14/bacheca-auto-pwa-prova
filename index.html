@@ -47,7 +47,28 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
   <script>
     'use strict';
-    const APP_URL = 'https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec';
+    const params = new URLSearchParams(location.search);
+    const APP_URL_PREDEFINITO = 'https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec';
+    // L'endpoint viene passato dalla Bacheca che ha aperto questa PWA.
+    // Il valore fisso resta solo come compatibilità per aperture manuali/vecchi link.
+    const APP_URL = (() => {
+      let valore = params.get('appUrl') || '';
+      if (!valore) {
+        try { valore = localStorage.getItem('bachecaAutoProvaAppUrl') || ''; } catch (e) {}
+      }
+      if (!valore) valore = APP_URL_PREDEFINITO;
+      try {
+        const candidato = new URL(valore);
+        if (candidato.protocol === 'https:' &&
+            candidato.origin === 'https://script.google.com' &&
+            /^\/macros\/s\/[^/]+\/exec$/.test(candidato.pathname)) {
+          const endpoint = candidato.origin + candidato.pathname;
+          try { localStorage.setItem('bachecaAutoProvaAppUrl', endpoint); } catch (e) {}
+          return endpoint;
+        }
+      } catch (e) {}
+      return APP_URL_PREDEFINITO;
+    })();
     const PWA_URL = 'https://saso-jc14.github.io/bacheca-auto-pwa-prova/';
     const FIREBASE_CONFIG = {
       apiKey: 'AIzaSyAnqu4zI6tUaqB7WxMPgNJ--SXKmOJfWYA',
@@ -58,12 +79,10 @@
       appId: '1:418057047264:web:1c1e9ff856571c2f1d9485'
     };
     const VAPID_KEY = 'BFFItgnJJBksnP21SlMVMWLy0kP_Oi3wTh_UinrphTHjAaNjO3zhAjwv1yQEHc-xyQYXc9YstwMdNVbf0uD19Vc';
-    const params = new URLSearchParams(location.search);
     const requestedReturn = params.get('returnUrl') || '';
     const feedback = document.getElementById('feedback');
     let swRegistration = null;
     let attivazioneInCorso = false;
-
     function mostraFeedback(testo, tipo) {
       feedback.textContent = testo || '';
       feedback.classList.remove('errore', 'ok');
@@ -130,7 +149,8 @@
       let destinazione;
       try {
         destinazione = new URL(url);
-        if (destinazione.origin !== 'https://script.google.com' || !destinazione.pathname.startsWith('/macros/s/')) throw new Error('Indirizzo di ritorno non valido.');
+        const app = new URL(APP_URL);
+        if (destinazione.origin !== app.origin || destinazione.pathname !== app.pathname) throw new Error('Indirizzo di ritorno non valido.');
       } catch (e) { mostraFeedback('Impossibile tornare alla Bacheca: indirizzo di destinazione non valido.', 'errore'); return; }
       const href = destinazione.href;
       mostraFeedback('Apertura della Bacheca Auto…', 'ok');

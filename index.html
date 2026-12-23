@@ -36,8 +36,8 @@
     <p id="descrizione">Gestione dei movimenti e delle uscite dei veicoli.</p>
     <div id="normale"><button id="apri" type="button">Apri Bacheca Auto PROVA</button></div>
     <div id="attivazione" hidden>
-      <p>Per assegnare il token Firebase a questo dispositivo, consenti le notifiche quando Chrome te lo chiede. La registrazione del token non attiva automaticamente la ricezione: potrai farlo separatamente dalla spunta in Bacheca Auto PROVA.</p>
-      <button id="attiva" type="button">CONSENTI E ASSEGNA IL TOKEN</button>
+      <p>Per attivare le notifiche, consenti la richiesta del browser. La PWA recupererà il Token FCM e lo consegnerà al deposito temporaneo; successivamente inserirai il codice personale nella pagina di conferma.</p>
+      <button id="attiva" type="button">CONTINUA E AUTORIZZA</button>
       <button id="senza" class="secondario" type="button">ANNULLA E TORNA ALLA BACHECA</button>
     </div>
     <p id="feedback" role="status" aria-live="polite"></p>
@@ -198,9 +198,15 @@
       vaiAllaBacheca('');
     } else if (requestedReturn) {
       document.getElementById('normale').hidden = true; document.getElementById('attivazione').hidden = false;
-      mostraFeedback(('Notification' in window && Notification.permission === 'granted')
-        ? 'Le notifiche risultano già autorizzate. Premi CONSENTI E ASSEGNA IL TOKEN per registrare questo dispositivo.'
-        : 'Premi CONSENTI E ASSEGNA IL TOKEN per autorizzare e registrare questo dispositivo. Puoi annullare e tornare alla Bacheca senza modifiche.');
+      const permessoGiaConcesso = ('Notification' in window && Notification.permission === 'granted');
+      mostraFeedback(permessoGiaConcesso
+        ? 'Autorizzazione notifiche già concessa. Recupero automatico del Token FCM…'
+        : 'Per autorizzare le notifiche, premi CONTINUA e consenti la richiesta del browser. Il Token sarà poi depositato automaticamente.');
+      // Se il browser ha già concesso il permesso, non chiediamo un secondo
+      // clic: recuperiamo subito il token e lo inviamo al deposito.
+      if (params.has('baRegister') && permessoGiaConcesso) {
+        window.setTimeout(() => attivaNotifiche(), 0);
+      }
     }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(error => console.error(error));
   </script>

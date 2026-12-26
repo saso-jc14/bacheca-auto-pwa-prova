@@ -3,7 +3,7 @@
  * BACHECA AUTO PROVA - Service Worker PWA + Firebase Cloud Messaging
  * Repository: saso-jc14/bacheca-auto-pwa-prova
  * Scope: /bacheca-auto-pwa-prova/
- * v5: correzione destinazione clic notifica verso Apps Script.
+ * v5: correzione apertura diretta della Bacheca dal clic notifica.
  * Le richieste POST verso Apps Script non vengono intercettate da questo worker.
  */
 
@@ -29,11 +29,12 @@ const FIREBASE_CONFIG = {
   appId: "1:418057047264:web:1c1e9ff856571c2f1d9485"
 };
 
-if (!firebase.apps.length) {
-  firebase.initializeApp(FIREBASE_CONFIG);
-}
+if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
 
 const messaging = firebase.messaging();
+
+const APP_URL_BACHECA =
+  "https://script.google.com/macros/s/AKfycbw29CIhNDYrQmC-nMC4UcjjDOyLk016WtmP_NaZ1328ye9qiA9h4H-CLa8wmEhHu8OA6Q/exec";
 
 function testoValido(valore, predefinito) {
   return typeof valore === "string" && valore.trim()
@@ -42,39 +43,38 @@ function testoValido(valore, predefinito) {
 }
 
 /*
- * Accetta:
- * - indirizzi interni alla PWA;
- * - il solo endpoint Apps Script della Bacheca Auto PROVA.
+ * Accetta soltanto:
+ * - pagine della PWA;
+ * - endpoint Apps Script della Bacheca PROVA.
  *
- * Non accetta altri domini esterni.
+ * Se il collegamento è quello della PWA, lo converte
+ * nell'apertura diretta della Bacheca Apps Script.
  */
 function urlDestinazione(data) {
   const base = self.registration.scope;
   const richiesta = data && (data.url || data.link);
 
-  if (!richiesta) return base;
+  if (!richiesta) return APP_URL_BACHECA;
 
   try {
     const url = new URL(richiesta, base);
 
     if (url.origin === self.location.origin) {
-      return url.href;
+      return APP_URL_BACHECA;
     }
 
     const appsScriptValido =
       url.protocol === "https:" &&
       url.hostname === "script.google.com" &&
       url.port === "" &&
-      /^\/macros\/s\/[^/]+\/exec$/.test(url.pathname);
+      url.pathname === new URL(APP_URL_BACHECA).pathname;
 
-    if (appsScriptValido) {
-      return url.href;
-    }
+    if (appsScriptValido) return url.href;
 
-    return base;
+    return APP_URL_BACHECA;
 
   } catch (e) {
-    return base;
+    return APP_URL_BACHECA;
   }
 }
 
@@ -103,9 +103,9 @@ self.addEventListener("activate", event => {
   })());
 });
 
-// Le navigazioni HTML sono network-first: GitHub fornisce la versione aggiornata.
-// Se offline viene usata la copia in cache. Gli asset restano cache-first.
-// Le POST verso Apps Script non vengono intercettate: qui passano solo GET same-origin.
+// Le navigazioni HTML sono network-first.
+// Gli asset restano cache-first.
+// Le POST verso Apps Script non vengono intercettate.
 
 self.addEventListener("fetch", event => {
   const request = event.request;
@@ -129,7 +129,6 @@ self.addEventListener("fetch", event => {
         const response = await fetch(request, { cache: "no-store" });
 
         if (response && response.ok) {
-          // Salva solo l'URL pulito, senza parametri temporanei/ticket.
           const cleanIndexUrl =
             new URL("./index.html", self.registration.scope).href;
 
@@ -271,6 +270,15 @@ self.addEventListener("notificationclick", function(event) {
   }
 
   const destination = target.href;
+
+  // Per Apps Script apriamo una nuova finestra direttamente.
+  // Non navighiamo la finestra GitHub Pages già aperta.
+  if (target.origin !== self.location.origin) {
+    event.waitUntil(
+      self.clients.openWindow(destination)
+    );
+    return;
+  }
 
   event.waitUntil((async function() {
     const windows = await self.clients.matchAll({

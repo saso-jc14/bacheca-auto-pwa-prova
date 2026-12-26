@@ -3,7 +3,7 @@
  * BACHECA AUTO PROVA - Service Worker PWA + Firebase Cloud Messaging
  * Repository: saso-jc14/bacheca-auto-pwa-prova
  * Scope: /bacheca-auto-pwa-prova/
- * v5: correzione apertura diretta Apps Script dal clic sulla notifica.
+ * v5: correzione destinazione clic notifica verso Apps Script.
  * Le richieste POST verso Apps Script non vengono intercettate da questo worker.
  */
 
@@ -42,11 +42,11 @@ function testoValido(valore, predefinito) {
 }
 
 /*
- * Determina la destinazione della notifica.
  * Accetta:
- * 1. URL PWA contenente il parametro appUrl.
- * 2. URL diretto del deployment Apps Script.
- * 3. URL interno alla PWA.
+ * - indirizzi interni alla PWA;
+ * - il solo endpoint Apps Script della Bacheca Auto PROVA.
+ *
+ * Non accetta altri domini esterni.
  */
 function urlDestinazione(data) {
   const base = self.registration.scope;
@@ -57,27 +57,17 @@ function urlDestinazione(data) {
   try {
     const url = new URL(richiesta, base);
 
-    const appUrl = url.searchParams.get("appUrl");
-
-    if (appUrl) {
-      const app = new URL(appUrl);
-
-      if (
-        app.origin === "https://script.google.com" &&
-        /^\/macros\/s\/[^/]+\/exec$/.test(app.pathname)
-      ) {
-        return app.href;
-      }
-    }
-
-    if (
-      url.origin === "https://script.google.com" &&
-      /^\/macros\/s\/[^/]+\/exec$/.test(url.pathname)
-    ) {
+    if (url.origin === self.location.origin) {
       return url.href;
     }
 
-    if (url.origin === self.location.origin) {
+    const appsScriptValido =
+      url.protocol === "https:" &&
+      url.hostname === "script.google.com" &&
+      url.port === "" &&
+      /^\/macros\/s\/[^/]+\/exec$/.test(url.pathname);
+
+    if (appsScriptValido) {
       return url.href;
     }
 
@@ -88,7 +78,6 @@ function urlDestinazione(data) {
   }
 }
 
-// INSTALLAZIONE
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -97,7 +86,6 @@ self.addEventListener("install", event => {
   );
 });
 
-// ATTIVAZIONE E PULIZIA CACHE PRECEDENTI
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
@@ -115,7 +103,10 @@ self.addEventListener("activate", event => {
   })());
 });
 
-// GESTIONE CACHE E RICHIESTE
+// Le navigazioni HTML sono network-first: GitHub fornisce la versione aggiornata.
+// Se offline viene usata la copia in cache. Gli asset restano cache-first.
+// Le POST verso Apps Script non vengono intercettate: qui passano solo GET same-origin.
+
 self.addEventListener("fetch", event => {
   const request = event.request;
 
@@ -135,11 +126,10 @@ self.addEventListener("fetch", event => {
       const cache = await caches.open(CACHE_NAME);
 
       try {
-        const response = await fetch(request, {
-          cache: "no-store"
-        });
+        const response = await fetch(request, { cache: "no-store" });
 
         if (response && response.ok) {
+          // Salva solo l'URL pulito, senza parametri temporanei/ticket.
           const cleanIndexUrl =
             new URL("./index.html", self.registration.scope).href;
 
@@ -196,12 +186,8 @@ self.addEventListener("fetch", event => {
   })());
 });
 
-// RICEZIONE NOTIFICHE FIREBASE IN BACKGROUND
 messaging.onBackgroundMessage(function(payload) {
-  const data = payload && payload.data
-    ? payload.data
-    : {};
-
+  const data = payload && payload.data ? payload.data : {};
   const notification = payload && payload.notification
     ? payload.notification
     : {};
@@ -246,26 +232,18 @@ messaging.onBackgroundMessage(function(payload) {
     )
   ) {
     options.actions = [
-      {
-        action: "CONFERMA",
-        title: "Conferma"
-      },
-      {
-        action: "RINVIA",
-        title: "Rinvia 10 minuti"
-      }
+      { action: "CONFERMA", title: "Conferma" },
+      { action: "RINVIA", title: "Rinvia 10 minuti" }
     ];
   }
 
   return self.registration.showNotification(title, options);
 });
 
-// CLIC SULLA NOTIFICA
 self.addEventListener("notificationclick", function(event) {
   event.notification.close();
 
   const data = event.notification.data || {};
-
   const target = new URL(urlDestinazione(data));
 
   if (data.movementId && data.actionKey) {
@@ -295,15 +273,6 @@ self.addEventListener("notificationclick", function(event) {
   const destination = target.href;
 
   event.waitUntil((async function() {
-
-    // Se la destinazione è Apps Script,
-    // apre direttamente la Bacheca Auto.
-    if (target.origin !== self.location.origin) {
-      return self.clients.openWindow(destination);
-    }
-
-    // Per le destinazioni interne alla PWA
-    // conserva il comportamento precedente.
     const windows = await self.clients.matchAll({
       type: "window",
       includeUncontrolled: true
@@ -337,6 +306,5 @@ self.addEventListener("notificationclick", function(event) {
     }
 
     return self.clients.openWindow(destination);
-
   })());
 });
